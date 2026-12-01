@@ -26,29 +26,44 @@ def test_battery_check_messages_reach_the_log(caplog):
     assert len(messages) == 2 and all("battery bank" in m.lower() for m in messages)
 
 
-def plant(ages):
-    # Two LV batteries, with the seconds since each one's data was last accepted
+def plant(ages, rejected=42):
+    # Two LV batteries, with the seconds since each one's data was last accepted, and how many of battery 2's replies
+    # the library has rejected. Records the batteries it's asked to start again
     caps = types.SimpleNamespace(lv_battery_addresses=[0x32, 0x33])
-    return types.SimpleNamespace(capabilities=caps, splice_reject_count={0x33: 42},
+    fake = types.SimpleNamespace(capabilities=caps, splice_reject_count={0x33: rejected}, invalidated=[],
                                  block_age=lambda addr, kind, base, count, now=None: ages[addr])
+    fake.invalidate_presence = lambda addr, kind, base, count: fake.invalidated.append((addr, kind, base, count))
+    return fake
 
 
-def test_a_stale_battery_is_reported_once_then_when_it_recovers(caplog, monkeypatch):
-    monkeypatch.setattr(read, "_staleBatteries", set())
+def test_a_stale_battery_is_reported_then_started_again(caplog, monkeypatch):
+    monkeypatch.setattr(read, "_staleBatteries", {})
     with caplog.at_level(logging.INFO):
-        read.checkStaleBatteries(plant({0x32: 20, 0x33: 1000}))
-        read.checkStaleBatteries(plant({0x32: 20, 0x33: 1030}))
+        first = plant({0x32: 20, 0x33: 1000})
+        read.checkStaleBatteries(first)
+        quiet = plant({0x32: 20, 0x33: 1030})            # no more rejections: its replies aren't arriving, so wait
+        read.checkStaleBatteries(quiet)
+        rejecting = plant({0x32: 20, 0x33: 1060}, rejected=45)
+        read.checkStaleBatteries(rejecting)
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     assert warnings == ["Battery 2 (0x33) hasn't updated for 16 minutes, so its values are the last good ones. "
-                        "The Modbus library rejected 42 of its replies. Restarting GivTCP clears it"]
+                        "The Modbus library rejected 42 of its replies",
+                        "Battery 2 (0x33): its replies are still being rejected, so starting it again from its next "
+                        "replies, as a restart would"]
+    assert first.invalidated == quiet.invalidated == []
+    assert rejecting.invalidated == [(0x33, "IR", 60, 60)]
+    # Just after, the library has no data for it until two replies agree: not "updating again" yet
     caplog.clear()
     with caplog.at_level(logging.INFO):
-        read.checkStaleBatteries(plant({0x32: 20, 0x33: 15}))
+        read.checkStaleBatteries(plant({0x32: 20, 0x33: None}, rejected=45))
+    assert not caplog.records
+    with caplog.at_level(logging.INFO):
+        read.checkStaleBatteries(plant({0x32: 20, 0x33: 15}, rejected=45))
     assert [r.getMessage() for r in caplog.records] == ["Battery 2 (0x33) is updating again"]
 
 
 def test_fresh_or_unread_batteries_are_not_reported(caplog, monkeypatch):
-    monkeypatch.setattr(read, "_staleBatteries", set())
+    monkeypatch.setattr(read, "_staleBatteries", {})
     with caplog.at_level(logging.INFO):
         read.checkStaleBatteries(plant({0x32: 30, 0x33: None}))
     assert not caplog.records

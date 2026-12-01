@@ -417,13 +417,13 @@
      ],
      [
       17,
-      110,
-      4
+      59,
+      0
      ],
      [
       17,
-      59,
-      0
+      110,
+      4
      ],
      [
       17,
@@ -622,13 +622,13 @@
      ],
      [
       17,
-      110,
-      4
+      59,
+      0
      ],
      [
       17,
-      59,
-      0
+      110,
+      4
      ]
     ]
    }
@@ -2443,13 +2443,13 @@
      ],
      [
       17,
-      110,
-      4
+      59,
+      0
      ],
      [
       17,
-      59,
-      0
+      110,
+      4
      ]
     ]
    }
@@ -5322,7 +5322,7 @@
      "Stack_Charge_Energy_Total_kWh": 2529.9,
      "Stack_Charge_MOS_State": "Closed",
      "Stack_Current": 0.9,
-     "Stack_Cycles": 52.2,
+     "Stack_Cycles": 522,
      "Stack_Design_Capacity": 13.63,
      "Stack_Discharge_Energy_Today_kWh": 1.9,
      "Stack_Discharge_Energy_Total_kWh": 1569.3,
@@ -5769,7 +5769,7 @@
       "max_charge_voltage": 348.5,
       "min_discharge_current": 25.0,
       "min_discharge_voltage": 254.4,
-      "number_of_cycles": 52.2,
+      "number_of_cycles": 522,
       "number_of_modules": 4,
       "pack_fault_status": 0,
       "pack_protection_status": 0,
@@ -6308,7 +6308,7 @@
      "Stack_Charge_Energy_Total_kWh": 2529.9,
      "Stack_Charge_MOS_State": "Closed",
      "Stack_Current": 0.9,
-     "Stack_Cycles": 52.2,
+     "Stack_Cycles": 522,
      "Stack_Design_Capacity": 13.63,
      "Stack_Discharge_Energy_Today_kWh": 1.9,
      "Stack_Discharge_Energy_Total_kWh": 1569.3,
@@ -6754,7 +6754,7 @@
       "max_charge_voltage": 348.5,
       "min_discharge_current": 25.0,
       "min_discharge_voltage": 254.4,
-      "number_of_cycles": 52.2,
+      "number_of_cycles": 522,
       "number_of_modules": 4,
       "pack_fault_status": 0,
       "pack_protection_status": 0,
@@ -8814,13 +8814,13 @@
      ],
      [
       17,
-      110,
-      4
+      59,
+      0
      ],
      [
       17,
-      59,
-      0
+      110,
+      4
      ]
     ]
    }

@@ -393,11 +393,11 @@
      [
       "write_logger",
       "ERROR",
-      "Setting Battery Mode failed: not available for Ems inverters (givenergy-modbus has no set_mode_dynamic for this model)"
+      "Setting Battery Mode failed: not available for Ems inverters (givenergy-modbus has no set_battery_soc_reserve for this model)"
      ]
     ],
     "result": {
-     "result": "Setting Battery Mode failed: not available for Ems inverters (givenergy-modbus has no set_mode_dynamic for this model)"
+     "result": "Setting Battery Mode failed: not available for Ems inverters (givenergy-modbus has no set_battery_soc_reserve for this model)"
     },
     "writes": []
    }
@@ -2005,7 +2005,7 @@
      [
       "write_logger",
       "ERROR",
-      "Setting Battery Mode failed: not available for Ems inverters (givenergy-modbus has no set_mode_dynamic for this model)"
+      "Setting Battery Mode failed: not available for Ems inverters (givenergy-modbus has no set_battery_soc_reserve for this model)"
      ]
     ],
     "queued": [
@@ -6036,11 +6036,11 @@
      [
       "write_logger",
       "ERROR",
-      "Setting Battery Mode failed: not available for Ems inverters (givenergy-modbus has no set_mode_dynamic for this model)"
+      "Setting Battery Mode failed: not available for Ems inverters (givenergy-modbus has no set_battery_soc_reserve for this model)"
      ]
     ],
     "result": {
-     "result": "Setting Battery Mode failed: not available for Ems inverters (givenergy-modbus has no set_mode_dynamic for this model)"
+     "result": "Setting Battery Mode failed: not available for Ems inverters (givenergy-modbus has no set_battery_soc_reserve for this model)"
     },
     "status": 200,
     "writes": []

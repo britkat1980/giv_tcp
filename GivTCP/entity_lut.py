@@ -376,7 +376,7 @@ class Entity_Type():
     ### ThreePhase ###
         "Export2_Energy_Today_kWh":GEType("sensor","energy","",0,'maxTodayEnergy',False,True,True),
         "PV1_Energy_Today_kWh":GEType("sensor","energy","",0,'maxTodayEnergy',False,True,True),
-        "PV_Energy_Today_kWh":GEType("sensor","energy","",0,'maxTodayEnergy',False,True,True),
+        "PV2_Energy_Today_kWh":GEType("sensor","energy","",0,'maxTodayEnergy',False,True,True),
         "PV1_Energy_Total_kWh":GEType("sensor","energy","",0,'maxTotalEnergy',False,False,True),
         "PV2_Energy_Total_kWh":GEType("sensor","energy","",0,'maxTotalEnergy',False,False,True),
         "Export2_Energy_Total_kWh":GEType("sensor","energy","",0,'maxTotalEnergy',False,False,True),

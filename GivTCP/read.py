@@ -409,6 +409,9 @@ def noBatteryFitted():
 
 # True while the capabilities in use may be missing batteries, so the read loop keeps re-detecting until they're found
 capsSuspect=False
+# A battery added after the capabilities were saved is only found by a detect, so each start that uses them detects
+# again once, a few minutes in (#713)
+capsRecheckPending=True
 # Polls between re-detects: after failed polls, and (doubling each time, up to REDETECT_MAX_SECONDS) while the
 # capabilities may be missing batteries
 REDETECT_POLLS=10
@@ -423,7 +426,7 @@ noBatteryDetects=0
 async def detectPlant(client, force=False):
     # Detect only when there is no capabilities file for this inverter (startup normally creates one).
     # Returns True if cached capabilities were used, so callers can re-detect if they turn out to be stale
-    global capsSuspect, lostBatteryDetects, noBatteryDetects
+    global capsSuspect, lostBatteryDetects, noBatteryDetects, capsRecheckPending
     if not force and exists(capsFile()):
         try:
             with open(capsFile(), 'rb') as inp:
@@ -433,6 +436,11 @@ async def detectPlant(client, force=False):
             else:
                 client.plant.capabilities=caps
                 logger.info("Using cached capabilities from "+str(capsFile())+", skipping detect")
+                if capsRecheckPending:
+                    # Detected again a few minutes in, in case a battery has been added since they were saved. More
+                    # batteries are saved, and fewer only once a second detect agrees, as for any re-detect
+                    capsRecheckPending=False
+                    capsSuspect=True
                 if maybeMissingBatteries(caps) and not noBatteryFitted() and noBatteryDetects<NO_BATTERY_DETECTS:
                     # Re-detected from time to time (backing off to hourly), in case its battery didn't answer
                     capsSuspect=True
@@ -1055,7 +1063,8 @@ async def watch_plant(
                             if failures:
                                 logger.warning("Some devices have not responded for 10 polls, re-detecting inverter characteristics")
                             else:
-                                logger.info("Capabilities may be missing batteries, re-detecting inverter characteristics")
+                                logger.info("Checking the inverter's batteries, in case any are missing from the saved capabilities "
+                                            "(eg. one added since), re-detecting inverter characteristics")
                             partialPolls=0
                             previousCaps=client.plant.capabilities
                             try:
@@ -1353,27 +1362,36 @@ def notifications(inverter, multi_output_old, status, details):
 
 _emptyBatteryPolls={}
 
-# An LV battery whose data hasn't been accepted for this long, while the inverter is answering, is reported (#708)
+# An LV battery whose data hasn't been accepted for this long, while the inverter is answering, is reported, and if
+# its replies are still arriving but being rejected, started again (#708)
 STALE_BATTERY_SECONDS=900
-_staleBatteries=set()
+_staleBatteries={}      # address: how many of its replies the library had rejected when it was last checked
 
 def checkStaleBatteries(plant: Plant, now=None):
-    """Warn once when an LV battery's data stops updating while the rest of the poll works: its last good values are
-    published meanwhile. The Modbus library's battery check rejects a reply where several values jump at once, and
-    a sudden step it doesn't adopt (see SPLICE_HEAL_SECONDS in GivLUT.py) is held until GivTCP restarts (#708)"""
+    """When an LV battery's data stops updating while the rest of the poll works, warn (its last good values are
+    published meanwhile), and if the Modbus library is still rejecting its replies, start it again as a restart does.
+    The library's battery check rejects a reply where several values jump at once. It adopts a sudden voltage step
+    after a while (see SPLICE_HEAL_SECONDS in GivLUT.py), but not one where the SOC or a total jumped as well, and
+    those were held until GivTCP restarted (#708)"""
     caps=plant.capabilities
     if caps is None:
         return
     for num,addr in enumerate(caps.lv_battery_addresses):
         age=plant.block_age(addr,"IR",60,60,now=now)
+        rejected=plant.splice_reject_count.get(addr,0)
         if age is not None and age>STALE_BATTERY_SECONDS:
             if addr not in _staleBatteries:
-                _staleBatteries.add(addr)
                 logger.warning("Battery "+str(num+1)+" (0x%02x) hasn't updated for %d minutes, so its values are the last good ones. "
-                               "The Modbus library rejected %d of its replies. Restarting GivTCP clears it",
-                               addr, age//60, plant.splice_reject_count.get(addr,0))
-        elif addr in _staleBatteries:
-            _staleBatteries.discard(addr)
+                               "The Modbus library rejected %d of its replies", addr, age//60, rejected)
+            elif rejected>_staleBatteries[addr]:
+                # Its replies are arriving, and still rejected: drop what the library compares them with, so it takes the
+                # battery's values afresh once two replies in a row agree, as after a restart
+                plant.invalidate_presence(addr,"IR",60,60)
+                logger.warning("Battery "+str(num+1)+" (0x%02x): its replies are still being rejected, so starting it again "
+                               "from its next replies, as a restart would", addr)
+            _staleBatteries[addr]=rejected
+        elif addr in _staleBatteries and age is not None:
+            del _staleBatteries[addr]
             logger.info("Battery "+str(num+1)+" (0x%02x) is updating again", addr)
 
 def batteryNotReady(key):
@@ -2746,7 +2764,7 @@ def processThreePhaseInfo(plant: Plant):
         energy_today_output={}
         energy_today_output['Inverter_Out_Energy_Today_kWh']=GEInv.e_inverter_out_today
         energy_today_output['PV1_Energy_Today_kWh']=GEInv.e_pv1_today
-        energy_today_output['PV_Energy_Today_kWh']=GEInv.e_pv2_today
+        energy_today_output['PV2_Energy_Today_kWh']=GEInv.e_pv2_today     # was written to the combined key, then overwritten (#712)
         energy_today_output['AC_Charge_Energy_Today_kWh']=GEInv.e_ac_charge_today
         energy_today_output['Import_Energy_Today_kWh']=GEInv.e_import_today
         energy_today_output['Export_Energy_Today_kWh']=GEInv.e_export_today
