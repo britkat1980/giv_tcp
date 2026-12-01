@@ -44,6 +44,7 @@ def setup_function():
     read.capsSuspect = False
     read.lostBatteryDetects = 0
     read.noBatteryDetects = 0
+    read.capsRecheckPending = False      # the once-a-start check (#713) is tested on its own below
 
 def teardown_function():
     setup_function()
@@ -188,4 +189,31 @@ def test_hybrid_without_batteries_stops_being_checked():
     assert not read.capsSuspect
     asyncio.run(read.detectPlant(fake_client(lv(Model.HYBRID_GEN4, 1)), force=True))         # a battery that answers
     assert saved() == lv(Model.HYBRID_GEN4, 1) and read.noBatteryDetects == 0
+
+
+def test_a_start_with_cached_capabilities_detects_again_once():
+    # #713: a battery added after the capabilities were saved was never found. The first use of the cache in a start
+    # asks the read loop to detect again, once
+    save(lv(Model.HYBRID_GEN2, 1))
+    read.capsRecheckPending = True
+    asyncio.run(read.detectPlant(fake_client(lv(Model.HYBRID_GEN2, 1))))
+    assert read.capsSuspect and not read.capsRecheckPending
+    read.capsSuspect = False
+    asyncio.run(read.detectPlant(fake_client(lv(Model.HYBRID_GEN2, 1))))     # eg. after a reconnect: not again
+    assert not read.capsSuspect
+
+
+def test_the_detect_saves_a_battery_added_since():
+    save(lv(Model.HYBRID_GEN2, 1))
+    client = fake_client(lv(Model.HYBRID_GEN2, 2))
+    asyncio.run(read.detectPlant(client, force=True))
+    assert saved() == lv(Model.HYBRID_GEN2, 2) and not read.capsSuspect
+
+
+def test_the_detect_keeps_a_battery_that_did_not_answer():
+    # One detect that misses a battery isn't enough to drop it
+    save(lv(Model.HYBRID_GEN2, 2))
+    client = fake_client(lv(Model.HYBRID_GEN2, 1))
+    asyncio.run(read.detectPlant(client, force=True))
+    assert saved() == lv(Model.HYBRID_GEN2, 2) and client.plant.capabilities == lv(Model.HYBRID_GEN2, 2)
 

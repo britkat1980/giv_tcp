@@ -638,6 +638,7 @@ async def setBatteryReserve(device,payload,readloop=False):
         if 'error' in result:
             raise Exception(result['error'])
         updateControlCache("Battery_Power_Reserve",target)
+        saveBatteryReserve(target)
         temp['result']="Setting battery reserve "+str(target)+" was a success"        
         logger.info(temp['result'])
     except:
@@ -1702,9 +1703,13 @@ async def setBatteryMode(device, payload, readloop=False):
     try:
         logger.debug("Setting Battery Mode to: "+str(payload['mode']))
         if payload['mode']=="Eco":
-            saved_battery_reserve = getSavedBatteryReservePercentage()
-            reqs=device.set_mode_dynamic()
-            #reqs.extend(device.set_battery_soc_reserve(saved_battery_reserve))
+            # set_mode_dynamic() also sets the reserve (HR110) to 4%: replace that write with the saved reserve, as 3.5 put
+            # it back (#715). Replaced rather than added, as a second write to the same register in one batch cancels
+            # the first's response
+            saved_battery_reserve = max(4,getSavedBatteryReservePercentage())
+            reserve=device.set_battery_soc_reserve(saved_battery_reserve)
+            reserveRegs={getattr(r,'register',None) for r in reserve}
+            reqs=[r for r in device.set_mode_dynamic() if getattr(r,'register',None) not in reserveRegs]+reserve
             result= await sendAsyncCommand(reqs,readloop)
             if 'error' in result:
                 raise Exception(result['error'])
@@ -1840,10 +1845,8 @@ async def setBatteryCalibration(device, payload, readloop=False):
         result= await sendAsyncCommand(reqs,readloop)
         if 'error' in result:
             raise Exception(result['error'])
-        if val==0:
-            updateControlCache("Battery_Calibration","disable")
-        else:
-            updateControlCache("Battery_Calibration","enable")
+        # The option chosen, as Home Assistant only takes one of the select's options ("enable" was rejected, #709)
+        updateControlCache("Battery_Calibration",payload['state'])
         temp['result']="Setting Battery Calibration "+str(payload['state'])+" was a success"
         logger.info(temp['result'])
     except:
@@ -1906,6 +1909,16 @@ def getSavedBatteryReservePercentage():
         with open(GivLUT.reservepkl, 'rb') as inp:
             saved_battery_reserve= pickle.load(inp)
     return saved_battery_reserve
+
+def saveBatteryReserve(target):
+    # The reserve Eco mode puts back, as read.py saves the one it reads (below 100, which is Eco (Paused)). Saved when
+    # it's set too, as a mode change straight after (eg. Predbat's) comes before the next read (#715)
+    if int(target)<100:
+        try:
+            with open(GivLUT.reservepkl, 'wb') as outp:
+                pickle.dump(int(target), outp, pickle.HIGHEST_PROTOCOL)
+        except OSError as e:
+            logger.warning("Unable to save the battery reserve: "+str(e))
 
 async def enableDischarge(device,payload,readloop=False):
     """Enable or disable battery discharge, by setting the battery reserve to the saved reserve

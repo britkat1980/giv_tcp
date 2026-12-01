@@ -643,13 +643,13 @@
      ],
      [
       17,
-      1109,
-      4
+      59,
+      0
      ],
      [
       17,
-      59,
-      0
+      1109,
+      5
      ]
     ]
    }
@@ -2499,13 +2499,13 @@
      ],
      [
       17,
-      1109,
-      4
+      59,
+      0
      ],
      [
       17,
-      59,
-      0
+      1109,
+      5
      ]
     ]
    }
@@ -5476,7 +5476,7 @@
      "Stack_Charge_Energy_Total_kWh": 12595.8,
      "Stack_Charge_MOS_State": "Closed",
      "Stack_Current": -3.7,
-     "Stack_Cycles": 48.3,
+     "Stack_Cycles": 483,
      "Stack_Design_Capacity": 21.57,
      "Stack_Discharge_Energy_Today_kWh": 7.9,
      "Stack_Discharge_Energy_Total_kWh": 11975.6,
@@ -5570,6 +5570,7 @@
      "Inverter_Out_Energy_Today_kWh": 5.7,
      "Load_Energy_Today_kWh": 19.4,
      "PV1_Energy_Today_kWh": 0.0,
+     "PV2_Energy_Today_kWh": 0.0,
      "PV_Energy_Today_kWh": 25.4
     },
     "Total": {
@@ -6090,7 +6091,7 @@
       "max_charge_voltage": 522.7,
       "min_discharge_current": 25.0,
       "min_discharge_voltage": 381.6,
-      "number_of_cycles": 48.3,
+      "number_of_cycles": 483,
       "number_of_modules": 6,
       "pack_fault_status": 0,
       "pack_protection_status": 0,
@@ -6933,7 +6934,7 @@
      "Stack_Charge_Energy_Total_kWh": 12595.8,
      "Stack_Charge_MOS_State": "Closed",
      "Stack_Current": -3.7,
-     "Stack_Cycles": 48.3,
+     "Stack_Cycles": 483,
      "Stack_Design_Capacity": 21.57,
      "Stack_Discharge_Energy_Today_kWh": 7.9,
      "Stack_Discharge_Energy_Total_kWh": 11975.6,
@@ -7027,6 +7028,7 @@
      "Inverter_Out_Energy_Today_kWh": 5.7,
      "Load_Energy_Today_kWh": 19.4,
      "PV1_Energy_Today_kWh": 0.0,
+     "PV2_Energy_Today_kWh": 0.0,
      "PV_Energy_Today_kWh": 25.4
     },
     "Total": {
@@ -7547,7 +7549,7 @@
       "max_charge_voltage": 522.7,
       "min_discharge_current": 25.0,
       "min_discharge_voltage": 381.6,
-      "number_of_cycles": 48.3,
+      "number_of_cycles": 483,
       "number_of_modules": 6,
       "pack_fault_status": 0,
       "pack_protection_status": 0,
@@ -8599,6 +8601,7 @@
    "homeassistant/sensor/GivEnergy/TC2337G000_PCS_Voltage/config",
    "homeassistant/sensor/GivEnergy/TC2337G000_PV1_Energy_Today_kWh/config",
    "homeassistant/sensor/GivEnergy/TC2337G000_PV1_Energy_Total_kWh/config",
+   "homeassistant/sensor/GivEnergy/TC2337G000_PV2_Energy_Today_kWh/config",
    "homeassistant/sensor/GivEnergy/TC2337G000_PV2_Energy_Total_kWh/config",
    "homeassistant/sensor/GivEnergy/TC2337G000_PV_Current/config",
    "homeassistant/sensor/GivEnergy/TC2337G000_PV_Current_String_1/config",
@@ -8966,6 +8969,7 @@
    "GivEnergy/TC2337G000/Energy/Today/Inverter_Out_Energy_Today_kWh",
    "GivEnergy/TC2337G000/Energy/Today/Load_Energy_Today_kWh",
    "GivEnergy/TC2337G000/Energy/Today/PV1_Energy_Today_kWh",
+   "GivEnergy/TC2337G000/Energy/Today/PV2_Energy_Today_kWh",
    "GivEnergy/TC2337G000/Energy/Today/PV_Energy_Today_kWh",
    "GivEnergy/TC2337G000/Energy/Total/AC_Charge_Energy_Total_kWh",
    "GivEnergy/TC2337G000/Energy/Total/Battery_Charge_Energy_Total_kWh",
@@ -10428,13 +10432,13 @@
      ],
      [
       17,
-      1109,
-      4
+      59,
+      0
      ],
      [
       17,
-      59,
-      0
+      1109,
+      5
      ]
     ]
    }

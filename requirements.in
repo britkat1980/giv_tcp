@@ -3,7 +3,7 @@
 #   docker run --rm -v "$PWD:/src" -w /src python:3.14.5-alpine sh -c "pip install pip-tools && pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url -o requirements.txt requirements.in"
 gunicorn
 paho-mqtt
-givenergy-modbus @ https://github.com/britkat1980/givenergy-modbus/archive/a556333bb7ac1589d7c266ed9cdf5cdfafba44e8.zip
+givenergy-modbus @ https://github.com/britkat1980/givenergy-modbus/archive/b0926a116a2443e9f7f663d25d1eb48adfdf2bc8.zip
 schedule
 influxdb_client
 requests

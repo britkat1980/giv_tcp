@@ -55,6 +55,15 @@ class _ConnectionWarnings(logging.Filter):
 _clientLogger=logging.getLogger("givenergy_modbus.client.client")
 _clientLogger.setLevel(logging.WARNING)
 _clientLogger.addFilter(_ConnectionWarnings())
+
+class _BatteryBankMessages(logging.Filter):
+    # The Modbus library's battery check (its "splice guard"): replies it rejects or holds, and when it adopts a new
+    # baseline. Hidden with the rest of the library's warnings, a battery whose data froze left nothing in the log (#708)
+    def filter(self, record):
+        return record.levelno>=logging.ERROR or "battery bank" in record.getMessage().lower()
+_plantLogger=logging.getLogger("givenergy_modbus.model.plant")
+_plantLogger.setLevel(logging.INFO)
+_plantLogger.addFilter(_BatteryBankMessages())
 logging.getLogger("rq.worker").setLevel(logging.CRITICAL)
 
 sys.path.append(GiV_Settings.default_path)
@@ -400,6 +409,9 @@ def noBatteryFitted():
 
 # True while the capabilities in use may be missing batteries, so the read loop keeps re-detecting until they're found
 capsSuspect=False
+# A battery added after the capabilities were saved is only found by a detect, so each start that uses them detects
+# again once, a few minutes in (#713)
+capsRecheckPending=True
 # Polls between re-detects: after failed polls, and (doubling each time, up to REDETECT_MAX_SECONDS) while the
 # capabilities may be missing batteries
 REDETECT_POLLS=10
@@ -414,7 +426,7 @@ noBatteryDetects=0
 async def detectPlant(client, force=False):
     # Detect only when there is no capabilities file for this inverter (startup normally creates one).
     # Returns True if cached capabilities were used, so callers can re-detect if they turn out to be stale
-    global capsSuspect, lostBatteryDetects, noBatteryDetects
+    global capsSuspect, lostBatteryDetects, noBatteryDetects, capsRecheckPending
     if not force and exists(capsFile()):
         try:
             with open(capsFile(), 'rb') as inp:
@@ -424,6 +436,11 @@ async def detectPlant(client, force=False):
             else:
                 client.plant.capabilities=caps
                 logger.info("Using cached capabilities from "+str(capsFile())+", skipping detect")
+                if capsRecheckPending:
+                    # Detected again a few minutes in, in case a battery has been added since they were saved. More
+                    # batteries are saved, and fewer only once a second detect agrees, as for any re-detect
+                    capsRecheckPending=False
+                    capsSuspect=True
                 if maybeMissingBatteries(caps) and not noBatteryFitted() and noBatteryDetects<NO_BATTERY_DETECTS:
                     # Re-detected from time to time (backing off to hourly), in case its battery didn't answer
                     capsSuspect=True
@@ -499,15 +516,19 @@ def hvBcusRead(plant: Plant):
         return set()
     return {(hvstack.device_address,60,60) for hvstack in plant.hv_stacks if hvstack.bcu.is_valid()}
 
-# The dongle polls the inverter itself for the GivEnergy cloud, every 306-312s on three-phase hybrids (also with the
-# cloud blocked), and passes every answer on to GivTCP. In lite mode on a three-phase hybrid, the live-data blocks that
-# change slowly are left to those polls, and only read when nothing has covered them for CLOUD_DATA_FALLBACK seconds:
-# EPS (IR 1180), faults and firmware (IR 1300), energy totals (IR 1360), and IR 0 and IR 180, which the three-phase
-# model doesn't use. PV, grid, load and battery power, SOC (IR 1000-1179, 1240) and the meters are read every poll.
-# The battery stacks (BCUs), which lite mode only reads on full refreshes, are left to them on those too.
+# The dongle polls the inverter itself for the GivEnergy cloud, every 306-312s on three-phase hybrids and 310s on an HV
+# Gen 3 (also with the cloud blocked), and passes every answer on to GivTCP. In lite mode on those models, the
+# live-data blocks that change slowly are left to those polls, and only read when nothing has covered them for
+# CLOUD_DATA_FALLBACK seconds:
+# - Three-phase hybrid: EPS (IR 1180), faults and firmware (IR 1300), energy totals (IR 1360), and IR 0 and IR 180,
+#   which the three-phase model doesn't use. PV, grid, load and battery power, SOC (IR 1000-1179, 1240) and the meters
+#   are read every poll.
+# - HV Gen 3: IR 180 (alternative battery totals, only used when the battery reports none). IR 0 holds its live data,
+#   SOC, faults and Today counters, so it and the meter are read every poll.
+# On both, the battery stacks (BCUs), which lite mode only reads on full refreshes, are left to them on those too.
 # CLOUD_DATA_FALLBACK is about twice the measured interval: below the interval, GivTCP would read the blocks just
 # before each of the dongle's polls, and if the dongle stops polling they're read at this interval, not every poll
-CLOUD_SLOW_BASES={Model.HYBRID_3PH: frozenset({0,180,1180,1300,1360})}
+CLOUD_SLOW_BASES={Model.HYBRID_3PH: frozenset({0,180,1180,1300,1360}), Model.HYBRID_HV_GEN3: frozenset({180})}
 CLOUD_DATA_FALLBACK=660
 
 # When a recovery pause ended (UTC). For one fallback period after it, the slow blocks are left to the dongle's next
@@ -1042,7 +1063,8 @@ async def watch_plant(
                             if failures:
                                 logger.warning("Some devices have not responded for 10 polls, re-detecting inverter characteristics")
                             else:
-                                logger.info("Capabilities may be missing batteries, re-detecting inverter characteristics")
+                                logger.info("Checking the inverter's batteries, in case any are missing from the saved capabilities "
+                                            "(eg. one added since), re-detecting inverter characteristics")
                             partialPolls=0
                             previousCaps=client.plant.capabilities
                             try:
@@ -1339,6 +1361,38 @@ def notifications(inverter, multi_output_old, status, details):
                 inverter[key]=last
 
 _emptyBatteryPolls={}
+
+# An LV battery whose data hasn't been accepted for this long, while the inverter is answering, is reported, and if
+# its replies are still arriving but being rejected, started again (#708)
+STALE_BATTERY_SECONDS=900
+_staleBatteries={}      # address: how many of its replies the library had rejected when it was last checked
+
+def checkStaleBatteries(plant: Plant, now=None):
+    """When an LV battery's data stops updating while the rest of the poll works, warn (its last good values are
+    published meanwhile), and if the Modbus library is still rejecting its replies, start it again as a restart does.
+    The library's battery check rejects a reply where several values jump at once. It adopts a sudden voltage step
+    after a while (see SPLICE_HEAL_SECONDS in GivLUT.py), but not one where the SOC or a total jumped as well, and
+    those were held until GivTCP restarted (#708)"""
+    caps=plant.capabilities
+    if caps is None:
+        return
+    for num,addr in enumerate(caps.lv_battery_addresses):
+        age=plant.block_age(addr,"IR",60,60,now=now)
+        rejected=plant.splice_reject_count.get(addr,0)
+        if age is not None and age>STALE_BATTERY_SECONDS:
+            if addr not in _staleBatteries:
+                logger.warning("Battery "+str(num+1)+" (0x%02x) hasn't updated for %d minutes, so its values are the last good ones. "
+                               "The Modbus library rejected %d of its replies", addr, age//60, rejected)
+            elif rejected>_staleBatteries[addr]:
+                # Its replies are arriving, and still rejected: drop what the library compares them with, so it takes the
+                # battery's values afresh once two replies in a row agree, as after a restart
+                plant.invalidate_presence(addr,"IR",60,60)
+                logger.warning("Battery "+str(num+1)+" (0x%02x): its replies are still being rejected, so starting it again "
+                               "from its next replies, as a restart would", addr)
+            _staleBatteries[addr]=rejected
+        elif addr in _staleBatteries and age is not None:
+            del _staleBatteries[addr]
+            logger.info("Battery "+str(num+1)+" (0x%02x) is updating again", addr)
 
 def batteryNotReady(key):
     # The library withholds a battery's data until a second read confirms the first (cold-start guard),
@@ -2710,7 +2764,7 @@ def processThreePhaseInfo(plant: Plant):
         energy_today_output={}
         energy_today_output['Inverter_Out_Energy_Today_kWh']=GEInv.e_inverter_out_today
         energy_today_output['PV1_Energy_Today_kWh']=GEInv.e_pv1_today
-        energy_today_output['PV_Energy_Today_kWh']=GEInv.e_pv2_today
+        energy_today_output['PV2_Energy_Today_kWh']=GEInv.e_pv2_today     # was written to the combined key, then overwritten (#712)
         energy_today_output['AC_Charge_Energy_Today_kWh']=GEInv.e_ac_charge_today
         energy_today_output['Import_Energy_Today_kWh']=GEInv.e_import_today
         energy_today_output['Export_Energy_Today_kWh']=GEInv.e_export_today
@@ -2907,6 +2961,7 @@ def processData(plant: Plant):
         devicetype=plant.register_caches.get(plant.capabilities.inverter_address,{}).get(HR(0))
         if devicetype is None:
             raise Exception("Inverter settings not read yet")
+        checkStaleBatteries(plant)
         modeltype=hex(devicetype)[2:4]
         if modeltype=="23":
             multi_output=processPVInfo(plant)
@@ -2926,7 +2981,7 @@ def processData(plant: Plant):
         givtcpdata['Last_Updated_Time'] = datetime.datetime.now(GivLUT.timezone).isoformat()
         givtcpdata['status'] = "online"
         givtcpdata['Time_Since_Last_Update'] = 0
-        givtcpdata['GivTCP_Version']= "3.6.14"
+        givtcpdata['GivTCP_Version']= "3.7.0"
         age=dataAge(plant)
         givtcpdata['Data_Age']= round(age,1) if age is not None else -1
         if age is None or age > max(3*GiV_Settings.self_run_timer, 60):
@@ -3214,7 +3269,7 @@ def logSettings(recovery):
     """Log the connection settings that change how GivTCP talks to the inverter, once at startup and only when on"""
     if liteQuery():
         logger.info("Lite mode on: HV battery modules are read until they have data, battery stacks only on full refreshes. "
-                    "On three-phase hybrids, slow-changing values and the battery stacks are left to the dongle's own polls, "
+                    "On three-phase hybrids and HV Gen 3, slow-changing values and the battery stacks are left to the dongle's own polls, "
                     "and read only when none has arrived for "+str(CLOUD_DATA_FALLBACK)+"s")
     delay=float(getattr(GiV_Settings,'connect_delay',0) or 0)
     if delay>0:

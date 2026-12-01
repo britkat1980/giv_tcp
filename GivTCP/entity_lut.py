@@ -277,7 +277,7 @@ class Entity_Type():
         "Stack_Voltage":GEType("sensor","voltage","",0,500,False,True,False),
         "Stack_SOH":GEType("sensor","","",0,100,False,False,False),
         "Stack_Load_Voltage":GEType("sensor","voltage","",0,500,False,True,False),
-        "Stack_Cycles":GEType("sensor","","",0,2000,False,False,False),
+        "Stack_Cycles":GEType("sensor","","",0,20000,False,False,False),     # HV packs are rated for 6000+ cycles
         "Stack_SOC_Difference":GEType("sensor","","",0,100,False,False,False),
         "Stack_SOC_High":GEType("sensor","","",0,100,False,False,False),
         "Stack_SOC_Low":GEType("sensor","","",0,100,False,False,False),
@@ -376,7 +376,7 @@ class Entity_Type():
     ### ThreePhase ###
         "Export2_Energy_Today_kWh":GEType("sensor","energy","",0,'maxTodayEnergy',False,True,True),
         "PV1_Energy_Today_kWh":GEType("sensor","energy","",0,'maxTodayEnergy',False,True,True),
-        "PV_Energy_Today_kWh":GEType("sensor","energy","",0,'maxTodayEnergy',False,True,True),
+        "PV2_Energy_Today_kWh":GEType("sensor","energy","",0,'maxTodayEnergy',False,True,True),
         "PV1_Energy_Total_kWh":GEType("sensor","energy","",0,'maxTotalEnergy',False,False,True),
         "PV2_Energy_Total_kWh":GEType("sensor","energy","",0,'maxTotalEnergy',False,False,True),
         "Export2_Energy_Total_kWh":GEType("sensor","energy","",0,'maxTotalEnergy',False,False,True),
