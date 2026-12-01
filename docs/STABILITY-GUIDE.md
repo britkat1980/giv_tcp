@@ -76,11 +76,11 @@ Keep it below the dongle's idle timeout: many dongles close a connection after a
 
 ### 3.5 Lite mode
 
-Per inverter (default off), only for HV battery stacks: three-phase and HV Gen 3. Every read of a battery stack or battery module is passed on by the inverter to the battery. In lite mode GivTCP reads each battery module only until it has data, and each stack only on full refreshes. SOC, battery power, current and voltage are still read every poll. Module and stack values usually keep updating anyway, because the dongle reads them itself for the cloud and passes the answers on to GivTCP. Lite mode for Hybrid 3 phase Gen 3 and HV Gen 3 use this to reduced the load on the inverter even further and only query data this must be refreshed in intervals shorter than 5 minutes. For the rest it relies on the dongle automatic refreshes. 
+Per inverter (default off), only for HV battery stacks: three-phase and HV Gen 3. Every read of a battery stack or battery module is passed on by the inverter to the battery. In lite mode GivTCP reads each battery module only until it has data, and each stack only on full refreshes. SOC, battery power, current and voltage are still read every poll. Module and stack values usually keep updating anyway, because the dongle reads them itself for the cloud and passes the answers on to GivTCP. Lite mode on three-phase hybrids and the HV Gen 3 uses this to reduce the load on the inverter even further, and only query data that must be refreshed in intervals shorter than 5 minutes. For the rest it relies on the dongle automatic refreshes. 
 
 ### 3.6 Use latest dongle firmware
 
-Use the latest version of the dongle firmware. You can uodate the firmware with the GivInstaller app. Be careful when updating the firmware of the inverter and the battery stack. Givenergy has gone out of commission. If it is broken, it is broken. Unless your installer still got some spare parts. That said, newwer versions could indroduce new bugs. For instance the latest version for the Hybrid 3ph 11kW is tuck in "force charge" mode when PV panels are connected. So the PV panels charge the battery, but will refuse to deliver power to the grid or the house when be battery is full.
+Use the latest version of the dongle firmware. You can update the firmware with the GivInstaller app. Be careful when updating the firmware of the inverter and the battery stack. You may not be able to get support from GivEnergy if an update goes wrong: if it is broken, it is broken, unless your installer still has spare parts. That said, newer versions can introduce new bugs. For instance the latest version for the Hybrid 3ph 11kW is stuck in "force charge" mode when PV panels are connected. So the PV panels charge the battery, but will refuse to deliver power to the grid or the house when be battery is full.
 
 ### 3.7 Security warning
 
@@ -97,7 +97,7 @@ Timers are in seconds. Results are "before → after", in interruptions per day,
 | Inverter (model, DTC) | Inverter firmware | Inverter software | Battery | Stack firmware | PV | Dongle, connection | Cloud | Loop timer | Full timer | Skip Reads Fresher Than | Pause When Not Responding | Wait After Connecting | Lite mode | GivTCP version | Result | Who / issue |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 3-phase hybrid Gen3 11kW | ZAAA090909 | ZA1.0 | HV, 6 modules | BABA0009 | 2 strings 11kWp & AC-Coupled 1.8kWp | Ethernet | Blocked | 60 | 3600 | 45 | 600 | 10 | On | 3.6.14 | Before: 5-6 interruptions per day that needed restarts, with inverter hard crashes every week. After: 1-2 pauses per day that recover automatically, no restarts | @lancer73 |
-| HV Gen 3 | | | HV, 10 modules | | | Ethernet | Active | 90 | 360 | 0 | 600 | 0 | On | 3.6.15 | Before: Daily crash. After" Runs stable with 1-2 pauses per day. | @RogueCarbon |
+| HV Gen 3 | | | HV, 10 modules | | | Ethernet | Active | 90 | 360 | 0 | 600 | 0 | On | 3.6.14 (patched) | Before: Daily crash. After: runs stable with 1-2 pauses per day. | @RogueCarbon |
 | | | | | | | | | | | | | | | |
 
 ### What the columns mean
