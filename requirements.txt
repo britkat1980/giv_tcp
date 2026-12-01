@@ -216,8 +216,8 @@ flask-cors==6.0.5 \
     --hash=sha256:30c5031552cd59f620ac0c8211dac45b345d3b2df310e7721879e4f46ef9c601 \
     --hash=sha256:68fcf75693e961f3af26683b23c4b9a8fb6b64de17d20d0c37b95e8de7ab2ed8
     # via -r requirements.in
-givenergy-modbus @ https://github.com/britkat1980/givenergy-modbus/archive/a556333bb7ac1589d7c266ed9cdf5cdfafba44e8.zip \
-    --hash=sha256:6ec7b05bff08ee5fdd94d8b33c6492586b9624b0bd5cda035cb9a8950f926862
+givenergy-modbus @ https://github.com/britkat1980/givenergy-modbus/archive/b0926a116a2443e9f7f663d25d1eb48adfdf2bc8.zip \
+    --hash=sha256:3d9e587c47f7ad668d304d37726b101c1fc44eb0dce84cc0515ceb43d3487790
     # via -r requirements.in
 gunicorn==26.2.0 \
     --hash=sha256:62b864895d9ebff0b2f9867ba04fe811c93121596540830c9c916d0769668447 \
