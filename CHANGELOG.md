@@ -1,4 +1,4 @@
-# GivTCP 3.6.15
+# GivTCP 3.7.0
 
 Changes since 3.6.14.
 
@@ -7,6 +7,9 @@ Changes since 3.6.14.
   - a step that carries on smoothly for 5 minutes (and 10 polls) is accepted as the battery's new values;
   - the library's messages about rejected battery replies are in GivTCP's log;
   - if a battery's values still haven't updated for 15 minutes while the inverter is answering, GivTCP logs a warning naming it, and again when it updates.
+
+### Changed
+- **Lite mode on HV Gen 3 also leaves slow-changing values to the dongle's own polls** (#710, thanks @lancer73), as on three-phase hybrids since 3.6.14. Its dongle polls the inverter for the GivEnergy cloud about every 310 seconds and passes the answers on to GivTCP. Nearly all of an HV Gen 3's live data, SOC, faults and Today figures are in one block, which is still read every poll with the meter, so only the alternative battery totals (used when the battery reports none) and the battery stacks, on full refreshes too, are left to the dongle: a normal poll goes from 3 reads to 2. Other models are unchanged.
 
 # GivTCP 3.6.14
 
