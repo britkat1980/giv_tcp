@@ -2,7 +2,8 @@
 
 KEEP_PREFIXES=("rateData","writecount","safewritecount",".dayRate",".nightRate","allsettings","v2env",".v3upgrade",
                ".load_formula",
-               "pendingReverts_")       # timed reverts still due, which the read loop runs or reschedules once it starts
+               "pendingReverts_",       # timed reverts still due, which the read loop runs or reschedules once it starts
+               "ecoPaused_")            # Eco (Paused) set by pause mode (#719)
 
 def keptOnStart(filename):
     # Logs, the settings and rate data, and each inverter's capabilities, so detect only runs once per inverter, and

@@ -271,3 +271,37 @@ def test_poll_loop_pauses_after_eleven_failed_reads(charger, monkeypatch):
     assert read.call_count == 11
     assert delays == [15] * 10 + [300]
     client.close.assert_called_once()
+
+
+def test_status_online_after_a_read(charger):
+    # #588: the charger's status and when it last answered, so an automation can tell
+    evc, client = charger
+    registers = [0] * 115
+    registers[97:103] = [2024, 1, 2, 3, 4, 5]
+    client.read_holding_registers.side_effect = [SimpleNamespace(registers=registers[:60]),
+                                                 SimpleNamespace(registers=registers[60:])]
+    data = evc.getEVC(client)
+    assert data['status'] == 'online'
+    assert datetime.datetime.fromisoformat(data['Last_Updated_Time']).tzinfo is not None
+
+
+def test_status_not_responding_while_paused(charger, monkeypatch):
+    # After 10 polls in a row with no answer GivTCP waits 5 minutes: the status says so, with the last data kept
+    evc, client = charger
+    save_cache(evc, status='online', Serial_Number='EVC0000000001')
+    published = []
+    monkeypatch.setattr(evc, 'publishOutput', lambda array, SN: published.append(array['Charger']['status']))
+    monkeypatch.setattr(evc, 'runAll', lambda client: {})
+    class Stop(Exception):
+        pass
+    def sleep(seconds):
+        if seconds == 300:
+            raise Stop
+    monkeypatch.setattr(evc.time, 'sleep', sleep)
+    monkeypatch.setattr(evc.GiV_Settings, 'evc_self_run_timer', 1, raising=False)
+    with pytest.raises(Stop):
+        evc.self_run2()
+    assert published == ['not responding']
+    with open(evc.EVCLut.regcache, 'rb') as f:
+        assert pickle.load(f)['Charger']['status'] == 'not responding'
+

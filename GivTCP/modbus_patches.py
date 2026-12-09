@@ -89,6 +89,15 @@ def pause_registers(model, arm_fw):
         return frozenset({PAUSE_MODE_REGISTER})
     return frozenset()
 
+# Models that reject a battery reserve of 100% (HR 110: the write times out; 99 is taken), which is how Eco (Paused) has
+# been set, so Eco (Paused) is Eco with pause mode PauseDischarge instead (#719). Gen 1 takes 100%; other models with a
+# pause slot may well reject it too, but haven't been reported
+ECO_PAUSE_BY_PAUSE_MODE = frozenset({Model.HYBRID_GEN2, Model.HYBRID_GEN3})
+PAUSE_DISCHARGE = 2     # battery pause mode PauseDischarge (GivLUT.battery_pause_mode)
+
+def eco_paused_by_pause_mode(model):
+    return model in ECO_PAUSE_BY_PAUSE_MODE
+
 def _has_pause_slot(caps):
     return PAUSE_SLOT_REGISTERS <= pause_registers(caps.device_type, caps.arm_firmware_version)
 
