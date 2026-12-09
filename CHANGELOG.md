@@ -1,3 +1,15 @@
+# GivTCP 3.7.1
+
+Changes since 3.7.0.
+
+### Fixed
+- **Eco (Paused) didn't pause on Hybrid Gen 2 and Gen 3** (#719, thanks @peacebeuponthee). GivTCP set it as Eco with a 100% battery reserve, which those inverters don't accept, so the command failed and the battery wasn't paused. On Gen 2 and Gen 3 it's now Eco with Battery Pause Mode set to PauseDischarge, using the pause slot, which is set to the whole day (00:00-23:59) if it's empty. Choosing Eco (or another mode) afterwards switches pause mode off again. It's only shown as Eco (Paused) when GivTCP set it that way, as pause mode in Eco is also how Predbat holds the battery, and a pause set that way is left alone. Other models are unchanged.
+- **Gateway: All in Ones were missing for part of each day** (#718, thanks @springfall2008). The Gateway only listed an All in One once it had charged that day, so after midnight it, its serial, SOC and power were missing until it first charged, which affects Predbat. Each All in One with a serial is now listed.
+
+### Changed
+- **"connection lost (reader at EOF)" warnings every 5 minutes** (#720, thanks @AberDino). Some dongles close every idle connection, and the Modbus library reconnects each time and logs a summary of the drops every 5 minutes. Those summaries are now only logged at debug level. A drop it hasn't recovered from is still a warning.
+- **EV charger status** (#588, thanks @APoller1). The charger now publishes a **status**, "online" after each successful read, or "not responding" while GivTCP waits 5 minutes for it to answer again, and **Last Updated Time**, so an automation can tell when it isn't answering.
+
 # GivTCP 3.7.0
 
 Changes since 3.6.14.

@@ -254,6 +254,9 @@ def getEVC(client:ModbusTcpClient):
 
         td=datetime.timedelta(seconds=int(regs[79]))
         output['Charge_Session_Duration']=str(td)
+        # So an automation can tell the charger is answering, or when it last did (#588)
+        output['status']="online"
+        output['Last_Updated_Time']=datetime.datetime.now(datetime.timezone.utc).isoformat()
         multi_output['Charger']=output
         # Save new data to Pickle
 
@@ -264,6 +267,21 @@ def getEVC(client:ModbusTcpClient):
         e=errDetail()
         logger.debug("Error: "+ str(e))
     return output
+
+def publishStatus(status):
+    # Publish the charger's status with its last data, eg. while GivTCP waits for it to answer again (#588)
+    if not exists(EVCLut.regcache):
+        return
+    try:
+        with cacheLock:
+            with open(EVCLut.regcache, 'rb') as inp:
+                multi_output = pickle.load(inp)
+            multi_output['Charger']['status'] = status
+            with open(EVCLut.regcache, 'wb') as outp:
+                pickle.dump(multi_output, outp, pickle.HIGHEST_PROTOCOL)
+        pubFromPickle()
+    except Exception:
+        logger.debug("Unable to publish the EVC status: "+errDetail())
 
 def pubFromPickle():  # Publish last cached EVC Data
     multi_output = {}
@@ -305,6 +323,7 @@ def self_run2():
             TimeoutError=0
         if TimeoutError>10:
             logger.error("10 consecutive errors, pausing and waiting 5 mins for EVC modbus port to come back")
+            publishStatus("not responding")
             client.close()
             time.sleep(300)
             TimeoutError=0

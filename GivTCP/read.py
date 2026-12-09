@@ -42,8 +42,9 @@ class _ConnectionWarnings(logging.Filter):
     # The modbus client's errors, plus its warnings about the connection itself (eg. "connection lost (reader at
     # EOF)"), which explain a dropped connection. Its other warnings (retries and the like) stay hidden
     # Routine on a busy or briefly offline dongle, and GivTCP reconnects (logging that itself if it takes long),
-    # so only shown, as debug, when GivTCP's log level is Debug
-    DEBUG_ONLY=("writer drain stalled",)
+    # so only shown, as debug, when GivTCP's log level is Debug. So are the library's summaries of dropped connections
+    # it has already recovered from: some dongles close every idle connection, so they came every 5 minutes (#720)
+    DEBUG_ONLY=("writer drain stalled","recovering transparently")
     def filter(self, record):
         message=record.getMessage()
         if any(text in message for text in self.DEBUG_ONLY):
@@ -1770,10 +1771,17 @@ def getControls(plant,regCacheStack, inverterModel,multi_output_old=None):
     logger.debug("Calculating Mode...")
     # Calc Mode
 
-    if GEInv.battery_power_mode == 1 and enable_discharge == False and GEInv.battery_soc_reserve != 100:
+    # Eco (Paused): Eco with a 100% reserve, or on the models that don't take one, Eco with pause mode on for
+    # discharge (#719)
+    ecoPaused=GEInv.battery_soc_reserve == 100
+    if not ecoPaused and plant.capabilities and modbus_patches.eco_paused_by_pause_mode(plant.capabilities.device_type) \
+            and exists(GivLUT.ecopausedfile):
+        # Only when GivTCP set it that way: pause mode in Eco is also how Predbat holds the battery
+        ecoPaused=pauseValue(plant,GEInv,'battery_pause_mode') in (modbus_patches.PAUSE_DISCHARGE,3)
+    if GEInv.battery_power_mode == 1 and enable_discharge == False and not ecoPaused:
         # Dynamic r27=1 r110=4 r59=0
         mode = "Eco"
-    elif GEInv.battery_power_mode == 1 and enable_discharge == False and GEInv.battery_soc_reserve == 100:
+    elif GEInv.battery_power_mode == 1 and enable_discharge == False and ecoPaused:
         # Dynamic r27=1 r110=4 r59=0
         mode = "Eco (Paused)"
     elif GEInv.battery_power_mode == 1 and enable_discharge == True:
@@ -2641,7 +2649,10 @@ def processGatewayInfo(plant: Plant):
 
         inverters={}
         swv=int(GEInv.software_version[-2:])
-        if GEInv.e_aio1_charge_today:
+        # An All in One is listed when its slot reports a serial. Its AC charge energy today reads 0 after midnight
+        # until it first charges, so testing that dropped a real All in One, serial and all, for part of every day,
+        # and listed an empty slot whose counter was not 0
+        if GEInv.aio1_serial_number:
             inv1={}
             inv1['AC_Charge_Energy_Today_kWh']=GEInv.e_aio1_charge_today
             inv1['AC_Charge_Energy_Total_kWh']=GEInv.e_aio1_charge_total
@@ -2652,7 +2663,7 @@ def processGatewayInfo(plant: Plant):
             inv1['AIO_1_Serial_Number']=GEInv.aio1_serial_number
             #inverters[GEInv.aio1_serial_number]=inv1
             inverters["AIO_1"]=inv1
-        if GEInv.e_aio2_charge_today:
+        if GEInv.aio2_serial_number:
             inv2={}
             inv2['AC_Charge_Energy_Today_kWh']=GEInv.e_aio2_charge_today
             inv2['AC_Charge_Energy_Total_kWh']=GEInv.e_aio2_charge_total
@@ -2663,7 +2674,7 @@ def processGatewayInfo(plant: Plant):
             inv2['AIO_2_Serial_Number']=GEInv.aio2_serial_number
             #inverters[GEInv.aio2_serial_number]=inv2
             inverters["AIO_2"]=inv2
-        if GEInv.e_aio3_charge_today:
+        if GEInv.aio3_serial_number:
             inv3={}
             inv3['AC_Charge_Energy_Today_kWh']=GEInv.e_aio3_charge_today
             inv3['AC_Charge_Energy_Total_kWh']=GEInv.e_aio3_charge_total
@@ -2981,7 +2992,7 @@ def processData(plant: Plant):
         givtcpdata['Last_Updated_Time'] = datetime.datetime.now(GivLUT.timezone).isoformat()
         givtcpdata['status'] = "online"
         givtcpdata['Time_Since_Last_Update'] = 0
-        givtcpdata['GivTCP_Version']= "3.7.0"
+        givtcpdata['GivTCP_Version']= "3.7.1"
         age=dataAge(plant)
         givtcpdata['Data_Age']= round(age,1) if age is not None else -1
         if age is None or age > max(3*GiV_Settings.self_run_timer, 60):

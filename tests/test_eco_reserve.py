@@ -27,7 +27,8 @@ def test_eco_puts_back_the_reserve_just_set(plants, device):
 
 
 def test_eco_paused_still_sets_100(plants):
-    session = plants.get("hybrid_gen2")
+    # On a Gen 1: Gen 2 and Gen 3 don't take a 100% reserve, so use pause mode instead (#719, test_eco_paused.py)
+    session = plants.get("hybrid_gen1")
     _reserve, paused, eco = session.run_case("direct", [("setBatteryReserve", {"reservePercent": "30"}),
                                                          ("setBatteryMode", {"mode": "Eco (Paused)"}),
                                                          ("setBatteryMode", {"mode": "Eco"})])

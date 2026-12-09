@@ -893,10 +893,8 @@ async def setChargeSlot(device,payload,readloop=False):
 
 def checkPauseSlot(device):
     # Gen 1 and AC have pause mode but no pause slot, and reject writes to HR 319-320
-    from givenergy_modbus.model.inverter import resolve_model
-    try:
-        model=resolve_model(int(device.device_type_code,16), int(device.arm_firmware_version or 0))
-    except (AttributeError, TypeError, ValueError):
+    model=deviceModel(device)
+    if model is None:
         return      # not known, so let the write decide
     if not modbus_patches.PAUSE_SLOT_REGISTERS <= modbus_patches.pause_registers(model, device.arm_firmware_version):
         raise NotImplementedError("this inverter has no battery pause slot")
@@ -1665,6 +1663,7 @@ async def setBatteryPauseMode(device, payload, readloop=False):
             if 'error' in result:
                 raise Exception(result['error'])
             updateControlCache("Battery_pause_mode",str(GivLUT.battery_pause_mode[int(val)]))
+            setEcoPaused(False)     # pause mode set directly: it's no longer GivTCP's Eco (Paused)
             temp['result']="Setting Battery Pause Mode to " +str(GivLUT.battery_pause_mode[val])+" was a success"
             logger.info(temp['result'])
         else:
@@ -1693,6 +1692,38 @@ async def setLocalControlMode(device, payload, readloop=False):
         logger.error(temp['result'])
     return json.dumps(temp)
 
+def ecoWrites(device, reserve):
+    # Eco (Dynamic) mode with this reserve. set_mode_dynamic() also sets the reserve (HR110), to 4%: replace that write
+    # rather than add a second one, as a second write to the same register in one batch cancels the first's response
+    reserveReqs=device.set_battery_soc_reserve(reserve)
+    reserveRegs={getattr(r,'register',None) for r in reserveReqs}
+    return [r for r in device.set_mode_dynamic() if getattr(r,'register',None) not in reserveRegs]+reserveReqs
+
+def deviceModel(device):
+    # The inverter's model, or None if not known
+    from givenergy_modbus.model.inverter import resolve_model
+    try:
+        return resolve_model(int(device.device_type_code,16), int(device.arm_firmware_version or 0))
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+def setEcoPaused(on):
+    # Whether Eco (Paused) is currently set by pause mode (#719): see GivLUT.ecopausedfile
+    try:
+        if on:
+            open(GivLUT.ecopausedfile,'w').close()
+        elif exists(GivLUT.ecopausedfile):
+            os.remove(GivLUT.ecopausedfile)
+    except OSError as e:
+        logger.warning("Unable to record Eco (Paused): "+str(e))
+
+def cachedValue(section, key):
+    # A value from the latest published output, or None
+    regCacheStack=GivLUT.get_regcache()
+    if not regCacheStack:
+        return None
+    return regCacheStack[-1].get(section,{}).get(key)
+
 async def setBatteryMode(device, payload, readloop=False):
     """Sets the inverter operation mode 
 
@@ -1703,27 +1734,45 @@ async def setBatteryMode(device, payload, readloop=False):
     try:
         logger.debug("Setting Battery Mode to: "+str(payload['mode']))
         if payload['mode']=="Eco":
-            # set_mode_dynamic() also sets the reserve (HR110) to 4%: replace that write with the saved reserve, as 3.5 put
-            # it back (#715). Replaced rather than added, as a second write to the same register in one batch cancels
-            # the first's response
+            # With the saved reserve, as 3.5 put it back (#715)
             saved_battery_reserve = max(4,getSavedBatteryReservePercentage())
-            reserve=device.set_battery_soc_reserve(saved_battery_reserve)
-            reserveRegs={getattr(r,'register',None) for r in reserve}
-            reqs=[r for r in device.set_mode_dynamic() if getattr(r,'register',None) not in reserveRegs]+reserve
+            reqs=ecoWrites(device,saved_battery_reserve)
+            # Leaving Eco (Paused), which is pause mode on the models that don't take a 100% reserve (#719)
+            unpause=modbus_patches.eco_paused_by_pause_mode(deviceModel(device)) and exists(GivLUT.ecopausedfile)
+            if unpause:
+                reqs.extend(gecommands.set_battery_pause_mode(0))
             result= await sendAsyncCommand(reqs,readloop)
             if 'error' in result:
                 raise Exception(result['error'])
             updateControlCache("Battery_Power_Reserve",saved_battery_reserve)
+            if unpause:
+                updateControlCache("Battery_pause_mode",GivLUT.battery_pause_mode[0])
             temp['result']="Setting Eco mode was a success"
         elif payload['mode']=="Eco (Paused)":
-            # set_mode_dynamic() also sets the reserve (HR110): replace that write rather than adding a second one,
-            # as the second write to the same register in one batch cancels the first's response
-            reserve=device.set_battery_soc_reserve(100)
-            reserveRegs={getattr(r,'register',None) for r in reserve}
-            reqs=[r for r in device.set_mode_dynamic() if getattr(r,'register',None) not in reserveRegs]+reserve
-            result= await sendAsyncCommand(reqs,readloop)
-            if 'error' in result:
-                raise Exception(result['error'])
+            if modbus_patches.eco_paused_by_pause_mode(deviceModel(device)):
+                # These models don't take a 100% reserve (#719), so Eco with the saved reserve and pause mode
+                # PauseDischarge, which only applies within the pause slot: set that to the whole day if it's empty
+                saved_battery_reserve = max(4,getSavedBatteryReservePercentage())
+                reqs=ecoWrites(device,saved_battery_reserve)+gecommands.set_battery_pause_mode(modbus_patches.PAUSE_DISCHARGE)
+                start=cachedValue("Timeslots","Battery_pause_start_time_slot")
+                end=cachedValue("Timeslots","Battery_pause_end_time_slot")
+                wholeDay=not start or start==end
+                if wholeDay:
+                    reqs.extend(gecommands.set_pause_slot(TimeSlot(datetime.strptime("00:00","%H:%M"),datetime.strptime("23:59","%H:%M"))))
+                result= await sendAsyncCommand(reqs,readloop)
+                if 'error' in result:
+                    raise Exception(result['error'])
+                updateControlCache("Battery_Power_Reserve",saved_battery_reserve)
+                updateControlCache("Battery_pause_mode",GivLUT.battery_pause_mode[modbus_patches.PAUSE_DISCHARGE])
+                if wholeDay:
+                    updateControlCache("Battery_pause_start_time_slot",str(datetime.strptime("00:00","%H:%M")),True)
+                    updateControlCache("Battery_pause_end_time_slot",str(datetime.strptime("23:59","%H:%M")),True)
+                setEcoPaused(True)
+            else:
+                reqs=ecoWrites(device,100)
+                result= await sendAsyncCommand(reqs,readloop)
+                if 'error' in result:
+                    raise Exception(result['error'])
             temp['result']="Setting Eco (Paused) mode was a success"
         elif payload['mode']=="Timed Demand":
             #temp= await sbdmd(readloop)
@@ -1755,6 +1804,8 @@ async def setBatteryMode(device, payload, readloop=False):
             temp['result']="Invalid Mode requested: "+ str(payload['mode'])
             logger.error (temp['result'])
             return json.dumps(temp)
+        if payload['mode']!="Eco (Paused)":
+            setEcoPaused(False)
         updateControlCache("Mode",payload['mode'])
         logger.info(temp['result'])
     except:

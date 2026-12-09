@@ -366,6 +366,9 @@ class GivLUT:
     forcefullrefresh=GiV_Settings.cache_location+"/.forceFullRefresh_"+str(GiV_Settings.givtcp_instance)
     batterypkl=GiV_Settings.cache_location+"/battery_"+str(GiV_Settings.givtcp_instance)+".pkl"
     reservepkl=GiV_Settings.cache_location+"/reserve_"+str(GiV_Settings.givtcp_instance)+".pkl"
+    # Present while Eco (Paused) is set by pause mode (#719), so it's read back as Eco (Paused) only when GivTCP set it,
+    # not when something else (eg. Predbat) uses pause mode in Eco
+    ecopausedfile=GiV_Settings.cache_location+"/ecoPaused_"+str(GiV_Settings.givtcp_instance)
     rtc_enabled=".rtcenabled"
     writecountpkl=GiV_Settings.cache_location+"/writecount_"+str(GiV_Settings.givtcp_instance)+".pkl"
     safewritecountpkl=GiV_Settings.cache_location+"/safewritecount_"+str(GiV_Settings.givtcp_instance)+".pkl"
