@@ -2641,7 +2641,10 @@ def processGatewayInfo(plant: Plant):
 
         inverters={}
         swv=int(GEInv.software_version[-2:])
-        if GEInv.e_aio1_charge_today:
+        # An All in One is listed when its slot reports a serial. Its AC charge energy today reads 0 after midnight
+        # until it first charges, so testing that dropped a real All in One, serial and all, for part of every day,
+        # and listed an empty slot whose counter was not 0
+        if GEInv.aio1_serial_number:
             inv1={}
             inv1['AC_Charge_Energy_Today_kWh']=GEInv.e_aio1_charge_today
             inv1['AC_Charge_Energy_Total_kWh']=GEInv.e_aio1_charge_total
@@ -2652,7 +2655,7 @@ def processGatewayInfo(plant: Plant):
             inv1['AIO_1_Serial_Number']=GEInv.aio1_serial_number
             #inverters[GEInv.aio1_serial_number]=inv1
             inverters["AIO_1"]=inv1
-        if GEInv.e_aio2_charge_today:
+        if GEInv.aio2_serial_number:
             inv2={}
             inv2['AC_Charge_Energy_Today_kWh']=GEInv.e_aio2_charge_today
             inv2['AC_Charge_Energy_Total_kWh']=GEInv.e_aio2_charge_total
@@ -2663,7 +2666,7 @@ def processGatewayInfo(plant: Plant):
             inv2['AIO_2_Serial_Number']=GEInv.aio2_serial_number
             #inverters[GEInv.aio2_serial_number]=inv2
             inverters["AIO_2"]=inv2
-        if GEInv.e_aio3_charge_today:
+        if GEInv.aio3_serial_number:
             inv3={}
             inv3['AC_Charge_Energy_Today_kWh']=GEInv.e_aio3_charge_today
             inv3['AC_Charge_Energy_Total_kWh']=GEInv.e_aio3_charge_total
