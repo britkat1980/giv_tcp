@@ -1,3 +1,10 @@
+# GivTCP Unreleased
+
+Changes since 3.7.1.
+
+### Changed
+- **Lite mode on the All in One** (thanks @AberDino). Lite mode didn't change anything on an All in One: GivTCP read its 4 battery modules (cell voltages and temperatures) on every poll, 4 of its 7 reads. In lite mode they're now read on full refreshes only. The alternative battery totals (used when the battery reports none) are also left to the dongle's own polls, about every 305 seconds, as on the HV Gen 3, and only read when the dongle hasn't sent them for 11 minutes. The inverter's live data, SOC and the battery stack are still read every poll, so a normal poll goes from 7 reads to 2. Without lite mode, and on other models, nothing changes.
+
 # GivTCP 3.7.1
 
 Changes since 3.7.0.
