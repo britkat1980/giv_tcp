@@ -53,6 +53,38 @@ def test_read_until_they_have_data(stacks, monkeypatch):
     monkeypatch.setattr(read, "hvBcusRead", lambda plant: set())
     assert skipped(session, monkeypatch, True, False) == set()
 
+@pytest.fixture
+def aio(plants):
+    session = plants.get("all_in_one")
+    session.activate(session.state)
+    plant = session.plant
+    modules = {(a, 60, 60) for a in plant.capabilities.aio_battery_module_addresses}
+    bcus = {(s.device_address, 60, 60) for s in plant.hv_stacks}
+    assert len(modules) == 4 and bcus
+    assert read.aioModulesRead(plant) == modules         # the modules have data after the harness's reads
+    assert read.hvModulesRead(plant) == set() and read.hvBcusRead(plant) == set()   # left out of the HV stack handling
+    return session, modules, bcus
+
+def test_aio_off_as_before(aio, monkeypatch):
+    session, modules, bcus = aio
+    assert skipped(session, monkeypatch, False, False) == set()
+    assert skipped(session, monkeypatch, False, True) == set()
+
+def test_aio_modules_only_on_full_refreshes(aio, monkeypatch):
+    # The battery stack is still read every poll
+    session, modules, bcus = aio
+    assert skipped(session, monkeypatch, True, False) == modules
+    assert skipped(session, monkeypatch, True, True) == set()
+
+def test_aio_modules_read_until_they_have_data(aio, monkeypatch):
+    session, modules, bcus = aio
+    monkeypatch.setattr(read, "aioModulesRead", lambda plant: set())
+    assert skipped(session, monkeypatch, True, False) == set()
+
+def test_aio_modules_only_on_the_all_in_one(stacks):
+    session, modules, bcus = stacks
+    assert read.aioModulesRead(session.plant) == set()
+
 def test_setting_read_as_written_by_startup(monkeypatch):
     for value, expected in ((True, True), ("True", True), (False, False), ("False", False), (None, False)):
         monkeypatch.setattr(read.GiV_Settings, "lite_query", value, raising=False)

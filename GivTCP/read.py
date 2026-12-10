@@ -506,6 +506,15 @@ def hvModulesRead(plant: Plant):
     valid=[b.is_valid() for hvstack in plant.hv_stacks for b in hvstack.bmus]
     return {bank for bank,ok in zip(banks,valid) if ok} if len(valid)==len(banks) else set()
 
+def aioModulesRead(plant: Plant):
+    # The All in One's battery module reads whose module already has data (a serial). Its modules (0x50-0x53) aren't
+    # covered by hvModulesRead, as the All in One is left out of the HV stack handling
+    caps=plant.capabilities
+    if caps is None or caps.device_type is not Model.ALL_IN_ONE:
+        return set()
+    return {(m.module_address,60,60) for m in plant.aio_battery_modules
+            if m.is_valid() and m.module_address in caps.aio_battery_module_addresses}
+
 def liteQuery():
     # Lite mode (lite_query, per inverter): ask the HV battery stacks as little as possible, as the inverter passes
     # each read on to the stack's BCU or module
@@ -526,10 +535,15 @@ def hvBcusRead(plant: Plant):
 #   are read every poll.
 # - HV Gen 3: IR 180 (alternative battery totals, only used when the battery reports none). IR 0 holds its live data,
 #   SOC, faults and Today counters, so it and the meter are read every poll.
-# On both, the battery stacks (BCUs), which lite mode only reads on full refreshes, are left to them on those too.
+# - All in One: IR 180 too, as on the HV Gen 3 (its dongle polls every ~305s). Its battery stack is still read every
+#   poll. A dongle that closes idle connections (eg. the HF-WE200, #720) passes on few of its polls, as GivTCP's
+#   connection is closed between polls, so there IR 180 mostly falls back to being read every CLOUD_DATA_FALLBACK.
+# On the three-phase and HV Gen 3, the battery stacks (BCUs), which lite mode only reads on full refreshes, are left
+# to them on those too.
 # CLOUD_DATA_FALLBACK is about twice the measured interval: below the interval, GivTCP would read the blocks just
 # before each of the dongle's polls, and if the dongle stops polling they're read at this interval, not every poll
-CLOUD_SLOW_BASES={Model.HYBRID_3PH: frozenset({0,180,1180,1300,1360}), Model.HYBRID_HV_GEN3: frozenset({180})}
+CLOUD_SLOW_BASES={Model.HYBRID_3PH: frozenset({0,180,1180,1300,1360}), Model.HYBRID_HV_GEN3: frozenset({180}),
+                  Model.ALL_IN_ONE: frozenset({180})}
 CLOUD_DATA_FALLBACK=660
 
 # When a recovery pause ended (UTC). For one fallback period after it, the slow blocks are left to the dongle's next
@@ -605,7 +619,10 @@ async def readPlant(client, fullRefresh):
     skip=hvModulesRead(client.plant) if light or not fullRefresh else set()
     if light and not fullRefresh:
         skip|=hvBcusRead(client.plant)
-    # In lite mode on a three-phase hybrid, also the slow blocks the dongle's own polls have delivered recently
+        # The All in One's modules (cell voltages and temperatures, 4 of its 7 reads a poll) only on full refreshes
+        skip|=aioModulesRead(client.plant)
+    # In lite mode on a three-phase hybrid, HV Gen 3 or All in One, also the slow blocks the dongle's own polls have
+    # delivered recently
     skip|=cloudDelivered(client.plant,fullRefresh)
     modbus_patches.skip_banks=skip
     reads=[lambda: client.refresh(max_age=max_age)]
@@ -3279,8 +3296,10 @@ def getCache():     # Get latest cache data and return it (for use in REST)
 def logSettings(recovery):
     """Log the connection settings that change how GivTCP talks to the inverter, once at startup and only when on"""
     if liteQuery():
-        logger.info("Lite mode on: HV battery modules are read until they have data, battery stacks only on full refreshes. "
-                    "On three-phase hybrids and HV Gen 3, slow-changing values and the battery stacks are left to the dongle's own polls, "
+        logger.info("Lite mode on: HV battery modules are read until they have data, battery stacks only on full refreshes, "
+                    "and All in One battery modules only on full refreshes. "
+                    "On three-phase hybrids and HV Gen 3, slow-changing values and the battery stacks are left to the dongle's own polls "
+                    "(on the All in One, the alternative battery totals), "
                     "and read only when none has arrived for "+str(CLOUD_DATA_FALLBACK)+"s")
     delay=float(getattr(GiV_Settings,'connect_delay',0) or 0)
     if delay>0:

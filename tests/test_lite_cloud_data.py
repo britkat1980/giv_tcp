@@ -132,10 +132,58 @@ def test_hv_gen3_ir180_not_read_at_midnight(hv3, monkeypatch):
     inverter_at(monkeypatch, 0, 1)
     assert read.cloudDelivered(session.plant, True, now) == slow | bcus
 
+@pytest.fixture
+def aio(plants, monkeypatch):
+    session = plants.get("all_in_one")
+    session.activate(session.state)
+    monkeypatch.setattr(read.GiV_Settings, "lite_query", True, raising=False)
+    plant = session.plant
+    caps = plant.capabilities
+    inv = caps.inverter_address
+    banks = modbus_patches._library_refresh_banks(caps)
+    slow = {b for b in banks if b[0] == inv and b[1] == 180}
+    fast = {b for b in banks if b[0] == inv and b[1] == 0}
+    modules = {(a, 60, 60) for a in caps.aio_battery_module_addresses}
+    bcus = {(s.device_address, 60, 60) for s in plant.hv_stacks}
+    assert caps.device_type == Model.ALL_IN_ONE and len(slow) == 1 and len(fast) == 1 and len(modules) == 4 and bcus
+    return session, slow, fast, modules, bcus
+
+def test_aio_ir180_left_to_the_dongle(aio, monkeypatch):
+    # IR 0 holds its live data and SOC, so only IR 180 is left to the dongle. The battery stack is read every poll,
+    # and the modules on full refreshes
+    session, slow, fast, modules, bcus = aio
+    stamp(monkeypatch, session.plant, slow | fast | bcus | modules, 300)
+    assert read.cloudFallback(session.plant) == FALLBACK
+    assert skipped(session, monkeypatch, True, False) == slow | modules
+    assert skipped(session, monkeypatch, True, True) == slow
+    assert not skipped(session, monkeypatch, True, False) & (fast | bcus)
+
+def test_aio_not_delivered_is_read(aio, monkeypatch):
+    # eg. a dongle that closes idle connections (#720), so GivTCP's connection misses most of its polls
+    session, slow, fast, modules, bcus = aio
+    stamp(monkeypatch, session.plant, slow | fast | bcus | modules, FALLBACK + 1)
+    assert skipped(session, monkeypatch, True, False) == modules
+    assert skipped(session, monkeypatch, True, True) == set()
+
+def test_aio_without_lite_mode_unaffected(aio, monkeypatch):
+    session, slow, fast, modules, bcus = aio
+    stamp(monkeypatch, session.plant, slow | fast | bcus | modules, 300)
+    assert skipped(session, monkeypatch, False, False) == set()
+    assert skipped(session, monkeypatch, False, True) == set()
+
+def test_aio_ir180_not_read_at_midnight(aio, monkeypatch):
+    # Its Today figures are in the IR 0 block, read every poll
+    session, slow, fast, modules, bcus = aio
+    now = clock()
+    stamp(monkeypatch, session.plant, slow | fast | bcus, 180, now)              # 23:58
+    inverter_at(monkeypatch, 0, 1)
+    assert read.cloudDelivered(session.plant, True, now) == slow
+
 @pytest.mark.parametrize("model", [Model.AC_3PH, Model.AIO_COMMERCIAL, Model.HYBRID_GEN3, Model.HYBRID_GEN2,
-                                   Model.ALL_IN_ONE, Model.AC])
+                                   Model.HYBRID_GEN1, Model.AC, Model.GATEWAY])
 def test_other_models_unaffected(tph, model, monkeypatch):
-    # Only the three-phase hybrid and HV Gen 3, whose dongle polls have been measured, not everything the library calls three-phase
+    # Only the three-phase hybrid, HV Gen 3 and All in One, whose dongle polls have been measured, not everything the
+    # library calls three-phase
     session, slow, fast, modules, bcus = tph
     stamp(monkeypatch, session.plant, slow | fast | bcus, 300)
     plant = types.SimpleNamespace(capabilities=types.SimpleNamespace(device_type=model, inverter_address=0x11,
